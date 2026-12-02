@@ -308,7 +308,7 @@ const DKEY = "salesdesk.dk";
   history.replaceState(null, "", location.pathname + location.search);   // the key is not left in the address bar or the history
 })();
 const deviceKey = () => { try { return localStorage.getItem(DKEY) || ""; } catch (e) { return ""; } };
-const PAGE = "0f0cb5";   // the page's own version, filled in when the Mac builds the site: shows which copy the phone runs
+const PAGE = "fb5515";   // the page's own version, filled in when the Mac builds the site: shows which copy the phone runs
 let state = null, month = "", tab = "home", query = "", kind = "הכול", onlyOpen = false;
 
 // ---------- decryption: PBKDF2 -> AES-CBC key + HMAC key; the MAC is checked before anything is decrypted
@@ -551,11 +551,11 @@ function waitingCard() {
 }
 let homeFin = false;   // (kept above) insurance / finance inside the production sheet
 function prodData() {
-  const A = areasOf(state.rows.filter(r => r.month === month && !r.test));
-  const pr = homeFin ? A.fin.filter(r => r.action !== "מינוי סוכן") : A.ins.filter(r => r.action === "הצטרפות");
-  const val = r => homeFin ? (r.amount || 0) : (r.premium || 0);
-  const done = pr.filter(r => r.issued === true), open = pr.filter(r => r.issued !== true);
-  return { pr, val, done, open, sum: l => l.reduce((t, r) => t + val(r), 0), pct: pr.length ? done.length / pr.length : 0 };
+  const v = (state.production || {})[month], part = (v && v[homeFin ? "fin" : "ins"]) || { done: [], open: [] };   // computed by the Mac: produced in this month (even if sold earlier) / still open at its end
+  const byId = new Map(state.rows.map(r => [r.id, r])), join = l => l.map(i => ({ r: byId.get(i.id), i })).filter(x => x.r);
+  const val = x => homeFin ? (x.r.amount || 0) : (x.r.premium || 0);
+  const done = join(part.done), open = join(part.open), sum = l => l.reduce((t, x) => t + val(x), 0), a = sum(done), b = sum(open);
+  return { val, done, open, sum, pct: a + b > 0 ? a / (a + b) : 0 };   // by premium / amount, not by count; open includes items carried from earlier months
 }
 // The box on the home screen: only how many were issued and how many not, with the ring. A tap opens the sheet with the clients.
 function prodCard() {
@@ -565,13 +565,14 @@ function prodCard() {
       <div class="leg"><div><i style="background:#6ee7b7"></i>הופק<b class="num">${money(d.sum(d.done))}</b></div><div><i style="background:#f4a98a"></i>לא הופק<b class="num">${money(d.sum(d.open))}</b></div></div></div></button>`;
 }
 let prodWhich = "open";
+const saleDay = (x) => { const d = String(x.i.day || ""); return /^\d{4}-\d{2}-\d{2}/.test(d) ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(2, 4)}` : x.r.month; };   // the day when known, else the sale month
 function prodSheet() {
   const d = prodData(), rows = prodWhich === "done" ? d.done : d.open;
   $("sheetBody").innerHTML = `<div class="row" style="margin-bottom:10px"><div class="name" style="font-size:19px">מצב הפקות · ${monthName(month)}</div><button class="close" id="closeSheet" aria-label="סגירה">✕</button></div>
     <div class="seg"><button data-prodfin="0" class="${homeFin ? "" : "on"}">ביטוח</button><button data-prodfin="1" class="${homeFin ? "on" : ""}">פיננסים</button></div>
     <div class="seg"><button data-prodwhich="done" class="${prodWhich === "done" ? "on" : ""}">הופק · ${money(d.sum(d.done))}</button><button data-prodwhich="open" class="${prodWhich === "open" ? "on" : ""}">לא הופק · ${money(d.sum(d.open))}</button></div>
-    ${rows.map(r => `<button class="opsl" style="width:100%;border:0;border-top:1px solid var(--line);background:none;color:var(--ink);font:inherit;text-align:right;display:flex;justify-content:space-between;align-items:center" data-client="${esc(r.clientId)}">
-      <span><b style="color:var(--deep)">${esc(r.client)}</b><br><span class="small">${esc([r.product, r.company].filter(Boolean).join(" · "))}</span></span><b class="num">${money(d.val(r))}</b></button>`).join("") || '<div class="small" style="padding:8px 2px">אין</div>'}`;
+    ${rows.map(x => { const r = x.r, old = x.i.carried; return `<button class="opsl" style="width:100%;border:0;border-top:1px solid var(--line);background:${old ? "rgba(244,169,138,.12)" : "none"};color:var(--ink);font:inherit;text-align:right;display:flex;justify-content:space-between;align-items:center" data-client="${esc(r.clientId)}">
+      <span><b style="color:var(--deep)">${esc(r.client)}</b><br><span class="small">${esc([r.product, r.company].filter(Boolean).join(" · "))}</span><br><span class="small num" style="${old ? "color:#f4a98a;font-weight:700" : ""}">${old ? "נמכר " : ""}${esc(saleDay(x))}${x.i.est ? " · ללא תאריך הפקה" : ""}</span></span><b class="num">${money(d.val(x))}</b></button>`; }).join("") || '<div class="small" style="padding:8px 2px">אין</div>'}`;
   $("sheet").hidden = false;
 }
 function home() {
@@ -1039,7 +1040,7 @@ async function selfUpdate(force) {
   try {
     const t = await (await fetch("index.html?_=" + Date.now(), { cache: "no-store" })).text();
     const m = /const PAGE = "([0-9a-f]{6})"/.exec(t);
-    if (!m || PAGE === "0f0cb5" || m[1] === PAGE) return false;
+    if (!m || PAGE === "fb5515" || m[1] === PAGE) return false;
     const key = "salesdesk.reloaded." + m[1], tries = +(sessionStorage.getItem(key) || 0);
     if (tries >= 2 && !force) return false;   // two tries per version: never a reload loop
     sessionStorage.setItem(key, String(tries + 1));
