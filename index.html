@@ -308,7 +308,7 @@ const DKEY = "salesdesk.dk";
   history.replaceState(null, "", location.pathname + location.search);   // the key is not left in the address bar or the history
 })();
 const deviceKey = () => { try { return localStorage.getItem(DKEY) || ""; } catch (e) { return ""; } };
-const PAGE = "fb5515";   // the page's own version, filled in when the Mac builds the site: shows which copy the phone runs
+const PAGE = "f0cbf5";   // the page's own version, filled in when the Mac builds the site: shows which copy the phone runs
 let state = null, month = "", tab = "home", query = "", kind = "הכול", onlyOpen = false;
 
 // ---------- decryption: PBKDF2 -> AES-CBC key + HMAC key; the MAC is checked before anything is decrypted
@@ -565,14 +565,26 @@ function prodCard() {
       <div class="leg"><div><i style="background:#6ee7b7"></i>הופק<b class="num">${money(d.sum(d.done))}</b></div><div><i style="background:#f4a98a"></i>לא הופק<b class="num">${money(d.sum(d.open))}</b></div></div></div></button>`;
 }
 let prodWhich = "open";
-const saleDay = (x) => { const d = String(x.i.day || ""); return /^\d{4}-\d{2}-\d{2}/.test(d) ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(2, 4)}` : x.r.month; };   // the day when known, else the sale month
+const dmy = d => /^\d{4}-\d{2}-\d{2}/.test(String(d || "")) ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(2, 4)}` : "";
+const saleDay = (x) => dmy(x.i.day) || x.r.month;   // the sale day when known, else the sale month
+const prodDate = (x, done) => {   // the date line of a row
+  const sold = (x.i.carried ? "נמכר " : "") + saleDay(x), at = dmy(x.i.at);
+  if (!done) return sold;
+  return (x.i.later ? "הופק בחודש הבא · " : "הופק ") + (at || (x.i.est ? "ללא תאריך הפקה" : "")) + (x.i.carried ? " · " + sold : "");
+};
 function prodSheet() {
-  const d = prodData(), rows = prodWhich === "done" ? d.done : d.open;
+  const d = prodData(), done = prodWhich === "done", rows = done ? d.done : d.open;
+  const later = rows.filter(x => x.i.later), mid = rows.filter(x => !x.i.later && !x.i.carried), old = rows.filter(x => !x.i.later && x.i.carried);
+  const line = (x, tint, col) => { const r = x.r; return `<button class="opsl" style="width:100%;border:0;border-top:1px solid var(--line);background:${tint};color:var(--ink);font:inherit;text-align:right;display:flex;justify-content:space-between;align-items:center" data-client="${esc(r.clientId)}">
+      <span><b style="color:var(--deep)">${esc(r.client)}</b><br><span class="small">${esc([r.product, r.company].filter(Boolean).join(" · "))}</span><br><span class="small num" style="color:${col};font-weight:${col === "inherit" ? 400 : 700}">${esc(prodDate(x, done))}</span></span><b class="num">${money(d.val(x))}</b></button>`; };
+  const head = (t, col, l) => l.length ? `<div class="small" style="display:flex;justify-content:space-between;padding:8px 2px;color:${col}"><span>${t}</span><span class="num">${l.length} · ${money(d.sum(l))}</span></div>` : "";
   $("sheetBody").innerHTML = `<div class="row" style="margin-bottom:10px"><div class="name" style="font-size:19px">מצב הפקות · ${monthName(month)}</div><button class="close" id="closeSheet" aria-label="סגירה">✕</button></div>
     <div class="seg"><button data-prodfin="0" class="${homeFin ? "" : "on"}">ביטוח</button><button data-prodfin="1" class="${homeFin ? "on" : ""}">פיננסים</button></div>
-    <div class="seg"><button data-prodwhich="done" class="${prodWhich === "done" ? "on" : ""}">הופק · ${money(d.sum(d.done))}</button><button data-prodwhich="open" class="${prodWhich === "open" ? "on" : ""}">לא הופק · ${money(d.sum(d.open))}</button></div>
-    ${rows.map(x => { const r = x.r, old = x.i.carried; return `<button class="opsl" style="width:100%;border:0;border-top:1px solid var(--line);background:${old ? "rgba(244,169,138,.12)" : "none"};color:var(--ink);font:inherit;text-align:right;display:flex;justify-content:space-between;align-items:center" data-client="${esc(r.clientId)}">
-      <span><b style="color:var(--deep)">${esc(r.client)}</b><br><span class="small">${esc([r.product, r.company].filter(Boolean).join(" · "))}</span><br><span class="small num" style="${old ? "color:#f4a98a;font-weight:700" : ""}">${old ? "נמכר " : ""}${esc(saleDay(x))}${x.i.est ? " · ללא תאריך הפקה" : ""}</span></span><b class="num">${money(d.val(x))}</b></button>`; }).join("") || '<div class="small" style="padding:8px 2px">אין</div>'}`;
+    <div class="seg"><button data-prodwhich="done" class="${done ? "on" : ""}">הופק · ${money(d.sum(d.done))}</button><button data-prodwhich="open" class="${done ? "" : "on"}">לא הופק · ${money(d.sum(d.open))}</button></div>
+    ${head("הופק בחודש הבא", "#8ab4ff", later)}${later.map(x => line(x, "rgba(138,180,255,.12)", "#8ab4ff")).join("")}
+    ${mid.map(x => line(x, "none", "inherit")).join("")}
+    ${head("מחודשים קודמים", "#f4a98a", old)}${old.map(x => line(x, "rgba(244,169,138,.12)", "#f4a98a")).join("")}
+    ${rows.length ? "" : '<div class="small" style="padding:8px 2px">אין</div>'}`;
   $("sheet").hidden = false;
 }
 function home() {
@@ -1040,7 +1052,7 @@ async function selfUpdate(force) {
   try {
     const t = await (await fetch("index.html?_=" + Date.now(), { cache: "no-store" })).text();
     const m = /const PAGE = "([0-9a-f]{6})"/.exec(t);
-    if (!m || PAGE === "fb5515" || m[1] === PAGE) return false;
+    if (!m || PAGE === "f0cbf5" || m[1] === PAGE) return false;
     const key = "salesdesk.reloaded." + m[1], tries = +(sessionStorage.getItem(key) || 0);
     if (tries >= 2 && !force) return false;   // two tries per version: never a reload loop
     sessionStorage.setItem(key, String(tries + 1));
