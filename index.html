@@ -308,7 +308,7 @@ const DKEY = "salesdesk.dk";
   history.replaceState(null, "", location.pathname + location.search);   // the key is not left in the address bar or the history
 })();
 const deviceKey = () => { try { return localStorage.getItem(DKEY) || ""; } catch (e) { return ""; } };
-const PAGE = "f0cbf5";   // the page's own version, filled in when the Mac builds the site: shows which copy the phone runs
+const PAGE = "ba3e45";   // the page's own version, filled in when the Mac builds the site: shows which copy the phone runs
 let state = null, month = "", tab = "home", query = "", kind = "הכול", onlyOpen = false;
 
 // ---------- decryption: PBKDF2 -> AES-CBC key + HMAC key; the MAC is checked before anything is decrypted
@@ -836,21 +836,21 @@ const stacked = f => (...a) => {
 function closeSheet(quiet) {   // one step back; the last one closes the layer
   if (window.noteAction) noteAction("חזרה");
   const prev = sheetStack.pop();
-  if (!prev) { curSheet = null; $("sheet").hidden = true; return; }
+  if (!prev) { curSheet = null; cardOps = false; $("sheet").hidden = true; return; }
   popping = true; try { prev.f(...prev.a); } finally { popping = false; }
   $("sheetBody").scrollTop = prev.top || 0;
   if (!quiet) slide(1);
 }
 let sheetH = false;   // a sideways swipe inside a card is in progress: the pull down stays out of it
-let sheetClient = null, clientTab = "summary";
-const openClient = (id, comm) => { clientTab = "summary"; return clientSheet(id, comm); };
+let sheetClient = null, clientTab = "summary", cardOps = false;   // cardOps: the card was opened from Operations; only there does it show the deal state (the user, 15.12)
+const openClient = (id, comm, ops) => { clientTab = "summary"; cardOps = !!ops; return clientSheet(id, comm); };
 function statusPill(r, d, issued) {   // the one place that says "issued"
   if (!issued) return "";
   const firm = !!(r.policy || r.policyRel) || r.issued === true;
   return `<span class="st ISSUED">${firm ? "הופקה" : "הופקה · לפי הפורטל"}</span>`;
 }
 function productBox(r, withComm) {
-  const d = r.deal, issued = r.issued === true || (d && d.stage === "ISSUED"), stPill = statusPill(r, d, issued);
+  const issued = r.issued === true || (r.deal && r.deal.stage === "ISSUED"), d = cardOps ? r.deal : null, stPill = statusPill(r, r.deal, issued);
   const notes = [...new Set([...(r.info && r.info.length ? [] : [r.cancels && "ביטול: " + r.cancels, r.lien && "שעבוד: " + r.lien]), r.note, ...(r.info || [])].filter(Boolean).map(n => String(n).trim()))];
   const pol = r.policy ? `<div class="small">פוליסה ${esc(r.policy)}${issued && r.issuedAt ? " · תחילה " + fmtDate(r.issuedAt) : ""}${r.policyPremium != null && r.premium != null && Math.round(r.policyPremium) !== Math.round(r.premium) ? ` · פרמיה בפוליסה ${money(r.policyPremium)} מול ${money(r.premium)} בדוח` : ""}</div>` : "";
   return `<div class="pbox ${cls(r.action)}" data-deal="${esc(r.id)}"><div class="row"><span><b style="color:var(--deep);font-size:16px">${esc(r.product || "מוצר לא כתוב")}</b>
@@ -872,7 +872,7 @@ function clientSheet(id, withComm) {
       ${premium ? `<span class="tag num" style="color:var(--emerald)">פרמיה ${money(premium)}</span>` : ""}
       ${withComm ? `<span class="tag num" style="color:var(--gold)">היקף ${cmoney(scope)}</span><span class="tag num" style="color:var(--gold)">נפרעים ${cmoney(trailing)}</span>` : ""}
       ${c.sheetPending ? '<span class="tag p">לא בגיליון</span>' : ""}</div>
-    ${e ? `<div class="box"><div class="row"><b style="color:var(--deep)">מצב בתפעול</b><span class="pill ${e.cat}">${CATS[e.cat] || ""}</span></div>${opsLines(e)}</div>` : ""}
+    ${e && cardOps ? `<div class="box"><div class="row"><b style="color:var(--deep)">מצב בתפעול</b><span class="pill ${e.cat}">${CATS[e.cat] || ""}</span></div>${opsLines(e)}</div>` : ""}
     ${rows.map(r => productBox(r, withComm)).join("") || '<div class="small">ללא מכירה</div>'}
     ${(c.audit || []).map(a => `<div class="box"><div class="small" style="color:var(--orange)">לבדיקה: ${esc(a)}</div></div>`).join("")}
     ${c.followup ? `<div class="small" style="margin-top:8px">🔔 ${esc(c.followup)}</div>` : ""}`;
@@ -891,7 +891,7 @@ function clientSheet(id, withComm) {
 function dealSheet(id, withComm) {
   const r = state.rows.find(x => x.id === id); if (!r) return;
   const issuedNow = r.issued === true || (r.deal && r.deal.stage === "ISSUED");
-  const c = state.clients.find(x => x.id === r.clientId) || {}, d = r.deal;
+  const c = state.clients.find(x => x.id === r.clientId) || {}, d = cardOps ? r.deal : null;
   const line = (k, v) => v == null || v === "" ? "" : `<div class="row" style="padding:7px 0;border-bottom:1px solid var(--line)"><span class="small">${k}</span><b>${esc(String(v))}</b></div>`;
   $("sheetBody").innerHTML = `<div class="row" style="margin-bottom:12px"><div><div class="name" style="font-size:19px">${esc(r.product || "מוצר לא כתוב")}
       <span class="${cls(r.action)}"> ${esc(r.action)}</span></div><div class="small">${esc(r.client)} · ${esc(lead(c))} · ${monthName(r.month)}</div></div>
@@ -1011,7 +1011,7 @@ $("pager").addEventListener("click", e => {
   if ((x = at("[data-opsf]"))) { opsF = x.dataset.opsf; return render(); }
   if ((x = at("[data-opsfam]"))) { opsFam = x.dataset.opsfam; return render(); }
   if ((x = at("[data-goops]"))) { tab = "ops"; opsF = "mine"; render(); return scrollTo(0, 0); }
-  if ((x = at("[data-opsclient]"))) return openClient(x.dataset.opsclient, false);
+  if ((x = at("[data-opsclient]"))) return openClient(x.dataset.opsclient, false, true);
   if ((x = at("[data-client]"))) return openClient(x.dataset.client, false);
 });
 $("search").addEventListener("click", findOpen);
@@ -1052,7 +1052,7 @@ async function selfUpdate(force) {
   try {
     const t = await (await fetch("index.html?_=" + Date.now(), { cache: "no-store" })).text();
     const m = /const PAGE = "([0-9a-f]{6})"/.exec(t);
-    if (!m || PAGE === "f0cbf5" || m[1] === PAGE) return false;
+    if (!m || PAGE === "ba3e45" || m[1] === PAGE) return false;
     const key = "salesdesk.reloaded." + m[1], tries = +(sessionStorage.getItem(key) || 0);
     if (tries >= 2 && !force) return false;   // two tries per version: never a reload loop
     sessionStorage.setItem(key, String(tries + 1));
@@ -1076,7 +1076,11 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) self
   box.addEventListener("touchstart", e => { y0 = box.scrollTop <= 0 ? e.touches[0].clientY : null; dy = 0; v = 0; last = e.touches[0].clientY; t0 = performance.now(); box.style.transition = "none"; back.style.transition = "none"; }, { passive: true });
   box.addEventListener("touchmove", e => {
     if (sheetH) return;
-    if (y0 === null) { if (box.scrollHeight <= box.clientHeight + 1 || box.scrollTop + box.clientHeight >= box.scrollHeight - 1) e.preventDefault(); return; }   // no bounce of the page at either end
+    if (y0 === null) {   // no bounce of the page at the bottom; a move back up (finger down) always scrolls (blocking every move at the bottom left the card stuck there)
+      const y = e.touches[0].clientY, pushingDown = y < last; last = y;
+      if (box.scrollHeight <= box.clientHeight + 1 || (pushingDown && box.scrollTop + box.clientHeight >= box.scrollHeight - 1)) e.preventDefault();
+      return;
+    }
     const y = e.touches[0].clientY, now = performance.now();
     dy = y - y0; v = (y - last) / Math.max(1, now - t0); last = y; t0 = now;
     if (dy <= 0) { dy = 0; box.style.transform = ""; if (box.scrollHeight <= box.clientHeight + 1) e.preventDefault(); return; }
