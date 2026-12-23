@@ -43,6 +43,8 @@ const Engine = (() => {
   const ignore = s => s.replace(IGNORE(), " ");
   const MONEY_PRODUCT = "(?:פנסיה|השתלמות|גמל להשקעה|גמל)";
   const ONE_COMPANY = "(?:" + BY_LENGTH.join("|") + ")";
+  const BANK = "(?:בנק\\s+)?(?:לאומי(?!ת)|ה?פועלים|מזרחי(?:\\s+טפחות)?|טפחות|דיסקונט|ה?בינלאומי|מרכנתיל|ירושלים|יהב|מסד|איגוד|אוצר החייל|פג[\"״׳']?י|פאג[\"״׳']?י)";
+  const BANK_LIEN = new RegExp("(?:שעבוד|משועבדת?)\\s+(?:ל(?!אומי))?(" + BANK + ")(?![א-ת])");
   const FIXED_MONEY = new RegExp("^(?:(?:(?:ניוד|הצטרפות|הפקדה)\\s+)?" + MONEY_PRODUCT + "\\s+" + ONE_COMPANY
     + "|מינוי\\s+" + ONE_COMPANY + "\\s+" + MONEY_PRODUCT + ")(?:\\s+(?:הפקדה|צבירה|שכר)\\s+\\d+(?:\\.\\d+)?(?:\\s+(?:מיליון|אלף))?)+$");
   const UNIT = "(?:מיליון|מילון|אלף|א׳|א'|k|K|m|M)(?![א-תa-zA-Z])";
@@ -119,6 +121,11 @@ const Engine = (() => {
       if (!clause) continue;
 
       let cancels = null, remark = null;
+      let lien = BANK_LIEN.exec(clause);   // a bank by name, also after the cancellation: the new policy's lien
+      if (lien) {
+        clause = strip(replaceAll(clause, lien[0], " "), " -–:");
+        if (!clause && deals.length && !last().lien) last().lien = lien[1];
+      }
       const cut = /(?<!ללא )(?<![א-ת])ו?ביטול(?:ים)?(?![א-ת])/.exec(clause);
       if (cut) {
         const after0 = clause.slice(cut.index + cut[0].length);
@@ -143,8 +150,10 @@ const Engine = (() => {
       if (prev0 && (FINANCE.has(prev0.product) || prev0.product === "פנסיה") && MONEY_ONLY.test(moneyWords(body)) &&
           [null, prev0.product].includes(product(body)) && !companies(body).length) body = moneyWords(body);
       const prod = product(body);
-      const lien = /(?:שעבוד|משועבד)\s+(?:ל|בנק\s+)?([א-ת״׳"']+(?:\s+[א-ת]+)?)/.exec(body);
-      if (lien) body = replaceAll(body, lien[0], " ");
+      if (!lien) {
+        lien = /(?:שעבוד|משועבד)\s+(?:ל(?!אומי)|בנק\s+)?([א-ת״׳"']+(?:\s+[א-ת]+)?)/.exec(body);
+        if (lien) body = replaceAll(body, lien[0], " ");
+      }
       const found = companies(body);
 
       if (!prod) {
